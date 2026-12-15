@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
@@ -43,3 +44,15 @@ def test_excel_export_returns_bytes() -> None:
 def test_unknown_format_raises() -> None:
     with pytest.raises(ValueError):
         export("foo", COLUMNS, ROWS)
+
+
+def test_excel_preserves_literal_text_and_numeric_types() -> None:
+    openpyxl = pytest.importorskip("openpyxl")
+    blob = export("excel", ["=heading", "number"], [["=2+2", -1], ["#N/A", 4]])
+    workbook = openpyxl.load_workbook(io.BytesIO(blob))
+    sheet = workbook.active
+
+    assert (sheet["A1"].value, sheet["A1"].data_type) == ("=heading", "s")
+    assert (sheet["A2"].value, sheet["A2"].data_type) == ("=2+2", "s")
+    assert (sheet["A3"].value, sheet["A3"].data_type) == ("#N/A", "s")
+    assert (sheet["B2"].value, sheet["B2"].data_type) == (-1, "n")
