@@ -250,8 +250,16 @@ async function loadSaved() {
     div.innerHTML = `<div>${escapeHtml(s.name)}</div>
                      <small>${escapeHtml(s.db_name)}</small>`;
     div.onclick = () => {
+      if ($('#btnRun').disabled) return;
+      state.last = null;
       $('#sqlOut').textContent = s.sql;
       $('#resultCard').classList.remove('hidden');
+      $('#status').textContent = 'Saved query preview';
+      $('#errorBox').textContent = '';
+      $('#tableWrap').textContent = '';
+      $('#metaPills').textContent = '';
+      clearResultDetails();
+      setResultActions(false);
     };
     c.appendChild(div);
   }
@@ -276,21 +284,34 @@ function renderTable(columns, rows) {
 
 async function runQuery() {
   const question = $('#question').value.trim();
-  if (!question) return;
+  const run = $('#btnRun');
+  if (!question || run.disabled) return;
+  run.disabled = true;
+  state.last = null;
+  setResultActions(false);
+  clearResultDetails();
   $('#status').textContent = 'Running…';
   try {
     const data = await api('/query', {
       method: 'POST',
       body: JSON.stringify({ question, db_name: state.db }),
     });
-    state.last = data;
     showResult(data);
-    $('#status').innerHTML = `<span class="ok">OK</span> · ${data.row_count} rows · ${(data.duration_ms||0).toFixed(0)} ms`;
-    suggestChart(data);
-    suggestFollowups(question, data);
+    if (data.error) {
+      $('#status').innerHTML = '<span class="err">Query failed</span>';
+    } else {
+      state.last = data;
+      setResultActions(true);
+      $('#status').innerHTML = `<span class="ok">OK</span> · ${data.row_count} rows · ${(data.duration_ms||0).toFixed(0)} ms`;
+      suggestChart(data);
+      suggestFollowups(question, data);
+    }
     loadHistory();
   } catch (e) {
+    $('#resultCard').classList.add('hidden');
     $('#status').innerHTML = `<span class="err">${escapeHtml(e.message)}</span>`;
+  } finally {
+    run.disabled = false;
   }
 }
 
@@ -305,8 +326,22 @@ function showResult(data) {
     `<span class="pill">${(data.duration_ms||0).toFixed(0)} ms</span>`,
   ];
   $('#metaPills').innerHTML = pills.join('');
-  $('#explainBox').textContent = '';
-  $('#optimizeBox').innerHTML = '';
+}
+
+function setResultActions(enabled) {
+  for (const id of ['btnExplain', 'btnOptimize', 'btnSave', 'btnExport', 'exportFmt']) {
+    document.getElementById(id).disabled = !enabled;
+  }
+}
+
+function clearResultDetails() {
+  if (state.chart) {
+    state.chart.destroy();
+    state.chart = null;
+  }
+  for (const id of ['chartReason', 'followupChips', 'explainBox', 'optimizeBox']) {
+    document.getElementById(id).replaceChildren();
+  }
 }
 
 async function suggestChart(data) {
@@ -316,7 +351,7 @@ async function suggestChart(data) {
       method: 'POST',
       body: JSON.stringify({ columns: data.columns, rows: data.results }),
     });
-    drawChart(cfg);
+    if (state.last === data) drawChart(cfg);
   } catch (e) { /* non-fatal */ }
 }
 
@@ -352,6 +387,7 @@ async function suggestFollowups(question, data) {
       method: 'POST',
       body: JSON.stringify({ question, columns: data.columns, rows: data.results.slice(0,5) }),
     });
+    if (state.last !== data) return;
     for (const it of items) {
       const chip = document.createElement('span');
       chip.className = 'chip accent';
@@ -381,23 +417,30 @@ $('#btnExamples').onclick = loadExamples;
 $('#histSearch').oninput = () => { clearTimeout(window._hd); window._hd = setTimeout(loadHistory, 250); };
 
 $('#btnExplain').onclick = async () => {
-  if (!state.last) return;
+  const result = state.last;
+  if (!result) return;
   $('#explainBox').textContent = 'Explaining…';
   try {
-    const r = await api('/explain', { method: 'POST', body: JSON.stringify({ sql: state.last.sql, db_name: state.db }) });
-    $('#explainBox').textContent = r.explanation;
-  } catch (e) { $('#explainBox').innerHTML = `<span class="err">${escapeHtml(e.message)}</span>`; }
+    const r = await api('/explain', { method: 'POST', body: JSON.stringify({ sql: result.sql, db_name: result.db_name }) });
+    if (state.last === result) $('#explainBox').textContent = r.explanation;
+  } catch (e) {
+    if (state.last === result) $('#explainBox').textContent = e.message;
+  }
 };
 
 $('#btnOptimize').onclick = async () => {
-  if (!state.last) return;
+  const result = state.last;
+  if (!result) return;
   $('#optimizeBox').textContent = 'Analyzing…';
   try {
-    const r = await api('/optimize', { method: 'POST', body: JSON.stringify({ sql: state.last.sql, db_name: state.db }) });
+    const r = await api('/optimize', { method: 'POST', body: JSON.stringify({ sql: result.sql, db_name: result.db_name }) });
+    if (state.last !== result) return;
     let h = '<ul>' + r.suggestions.map(s => `<li>${escapeHtml(s)}</li>`).join('') + '</ul>';
     if (r.rewritten_sql) h += `<pre class="sql">${escapeHtml(r.rewritten_sql)}</pre>`;
     $('#optimizeBox').innerHTML = h;
-  } catch (e) { $('#optimizeBox').innerHTML = `<span class="err">${escapeHtml(e.message)}</span>`; }
+  } catch (e) {
+    if (state.last === result) $('#optimizeBox').textContent = e.message;
+  }
 };
 
 $('#btnSave').onclick = async () => {
@@ -405,7 +448,7 @@ $('#btnSave').onclick = async () => {
   const name = prompt('Name this saved query:');
   if (!name) return;
   await api('/saved', { method: 'POST', body: JSON.stringify({
-    name, db_name: state.db, sql: state.last.sql, description: $('#question').value,
+    name, db_name: state.last.db_name, sql: state.last.sql, description: $('#question').value,
   }) });
   loadSaved();
 };
@@ -447,6 +490,7 @@ $('#btnShowErd').onclick = async () => {
 };
 
 (async function init() {
+  setResultActions(false);
   await loadDatabases();
   await refreshSidebar();
 })();
