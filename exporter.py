@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from itertools import chain
 from typing import Any
 
 
@@ -43,9 +44,12 @@ def to_excel(columns: list[str], rows: list[list[Any]]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "results"
-    ws.append(columns)
-    for r in rows:
-        ws.append([_xl_safe(v) for v in r])
+    for index, row in enumerate(chain((columns,), rows), start=1):
+        for column, raw_value in enumerate(row, start=1):
+            value = _xl_safe(raw_value)
+            cell = ws.cell(row=index, column=column, value=value)
+            if isinstance(value, str):
+                cell.data_type = "s"
 
     buf = io.BytesIO()
     wb.save(buf)
