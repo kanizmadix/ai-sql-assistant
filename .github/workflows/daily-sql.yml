@@ -1,0 +1,42 @@
+name: Daily SQL exercise
+on:
+  schedule:
+    - cron: '17 2,6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-sql
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'kanizmadix/ai-sql-assistant' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Test report and failure handling
+        run: python -m unittest discover -s tests -p test_daily_sql.py
+      - name: Fetch USGS data and run SQLite query
+        run: python scripts/daily_sql.py
+      - name: Publish changed exercise
+        run: |
+          git add -- examples/daily.md
+          if git diff --cached --quiet; then
+            echo "No new exercise to publish." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --author='Kanishk S <139732053+kanizmadix@users.noreply.github.com>' \
+            -m "Refresh USGS SQLite exercise for $(date -u +%F)" -- examples/daily.md
+          git push origin HEAD:main

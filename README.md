@@ -4,6 +4,18 @@ Enterprise-grade natural-language to SQL workbench. Ask in plain English, get
 SQL, results, charts, optimization advice, and follow-up questions — backed by
 Anthropic Claude with prompt caching.
 
+## Daily SQL exercise
+
+[Try the latest earthquake analysis](examples/daily.md) in SQLite. The daily
+exercise includes the data, a runnable query and its expected output. It uses the
+[USGS past-day feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/csv.php)
+and Python's built-in SQLite engine without calling Claude or accessing user databases.
+
+GitHub Actions checks at 02:17 UTC and retries at 06:17 UTC. A successful
+refresh skips further requests that day. Invalid data leaves the previous
+example intact. The project owner is the author and GitHub Actions is the
+committer. Only the latest exercise is kept in the working tree.
+
 ## Highlights
 
 - **NL → SQL** via Claude `claude-sonnet-4-6` with `cache_control` ephemeral
