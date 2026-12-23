@@ -4,6 +4,20 @@ Enterprise-grade natural-language to SQL workbench. Ask in plain English, get
 SQL, results, charts, optimization advice, and follow-up questions — backed by
 Anthropic Claude with prompt caching.
 
+## Product sales and ratings
+
+Run the [product report](examples/sales_by_product.sql) from the project root:
+
+```sh
+sqlite3 -readonly ecommerce.db < examples/sales_by_product.sql
+```
+
+Each product with completed orders gets one row. The query groups orders and
+reviews separately so that adding a review cannot multiply sales. Products
+with no reviews keep their sales, zero reviews and a blank rating. This is a
+tested reference query. Check generated totals independently against the
+orders table before relying on them.
+
 ## Daily SQL exercise
 
 [Try the latest earthquake analysis](examples/daily.md) in SQLite. The daily
